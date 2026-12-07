@@ -8,6 +8,12 @@ namespace WindowsDiagnosticsApp.Services
 {
     public static class BugCheckCollector
     {
+        public const string KindSystemDump = "system-dump";
+        public const string KindAppCrash = "app-crash";
+        public const string KindKernelEvent = "kernel-event";
+
+        private const int MaxWerReports = 25;
+
         private static readonly string[] DumpDirectories =
         {
             @"C:\Windows\Minidump",
@@ -20,12 +26,13 @@ namespace WindowsDiagnosticsApp.Services
         {
             try
             {
+                var dumpsTask = ScanMinidumpsAsync();
+                var werTask = ScanWerReportsAsync();
+                await Task.WhenAll(dumpsTask, werTask);
+
                 var crashes = new List<CrashEntry>();
-
-                crashes.AddRange(await ScanMinidumpsAsync());
-                crashes.AddRange(await ScanWerFaultEventsAsync());
-                crashes.AddRange(await ScanReliabilityDataAsync());
-
+                crashes.AddRange(dumpsTask.Result);
+                crashes.AddRange(werTask.Result);
                 return new CrashReport(crashes);
             }
             catch (Exception ex)
@@ -34,140 +41,190 @@ namespace WindowsDiagnosticsApp.Services
             }
         }
 
-        private static async Task<List<CrashEntry>> ScanMinidumpsAsync()
+        private static Task<List<CrashEntry>> ScanMinidumpsAsync()
         {
-            return await Task.Run(() =>
+            return Task.Run(() =>
             {
                 var files = new List<CrashEntry>();
                 var analyzer = new MinidumpAnalyzerService();
 
-                try
+                foreach (var dir in DumpDirectories)
                 {
-                    foreach (var dir in DumpDirectories)
+                    try
                     {
                         if (!Directory.Exists(dir))
                             continue;
 
                         foreach (var file in Directory.EnumerateFiles(dir, "*.dmp", SearchOption.TopDirectoryOnly))
                         {
-                            var info = new FileInfo(file);
-                            var filename = Path.GetFileName(file);
-                            var ts = info.Exists
-                                ? info.LastWriteTimeUtc.ToString("o")
-                                : DateTime.UtcNow.ToString("o");
+                            try
+                            {
+                                var info = new FileInfo(file);
+                                var filename = Path.GetFileName(file);
 
-                            string? stopCode = analyzer.TryReadStopCode(file);
-
-                            files.Add(new CrashEntry(
-                                FileName: filename,
-                                FilePath: file,
-                                Title: $"Minidump: {filename} ({Math.Max(1, info.Length / (1024 * 1024))} MB)",
-                                Description: $"Dump file at {file}",
-                                Severity: "Critical",
-                                Timestamp: ts,
-                                BugCheckCode: stopCode));
+                                files.Add(new CrashEntry(
+                                    FileName: filename,
+                                    FilePath: file,
+                                    Title: $"Minidump: {filename} ({FormatSize(info.Length)})",
+                                    Description: $"Dump file at {file}",
+                                    Severity: "Critical",
+                                    Timestamp: info.LastWriteTimeUtc.ToString("o"),
+                                    BugCheckCode: analyzer.TryReadStopCode(file),
+                                    Kind: KindSystemDump));
+                            }
+                            catch
+                            {
+                                // A single locked/unreadable dump must not hide the others.
+                            }
                         }
                     }
+                    catch
+                    {
+                        // Directory not accessible without elevation — skip it.
+                    }
+                }
 
-                    var memoryDumpPath = @"C:\Windows\MEMORY.DMP";
+                try
+                {
+                    const string memoryDumpPath = @"C:\Windows\MEMORY.DMP";
                     if (File.Exists(memoryDumpPath))
                     {
                         var info = new FileInfo(memoryDumpPath);
                         files.Add(new CrashEntry(
                             FileName: "MEMORY.DMP",
                             FilePath: memoryDumpPath,
-                            Title: $"System Memory Dump ({info.Length / (1024 * 1024)} MB)",
+                            Title: $"System Memory Dump ({FormatSize(info.Length)})",
                             Description: $"Full kernel memory dump at {memoryDumpPath}",
                             Severity: "Critical",
                             Timestamp: info.LastWriteTimeUtc.ToString("o"),
-                            BugCheckCode: null));
+                            BugCheckCode: analyzer.TryReadStopCode(memoryDumpPath),
+                            Kind: KindSystemDump));
                     }
-
-                    return files
-                        .GroupBy(c => c.FileName, StringComparer.OrdinalIgnoreCase)
-                        .Select(g => g.First())
-                        .OrderByDescending(c => c.Timestamp)
-                        .ToList();
                 }
                 catch
                 {
-                    return files;
                 }
+
+                return files
+                    .GroupBy(c => c.FilePath, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => g.First())
+                    .OrderByDescending(c => c.Timestamp, StringComparer.Ordinal)
+                    .ToList();
             });
         }
 
-        private static async Task<List<CrashEntry>> ScanWerFaultEventsAsync()
+        /// <summary>
+        /// Windows Error Reporting keeps per-crash folders under %ProgramData%\Microsoft\Windows\WER\ReportArchive
+        /// and ReportQueue, named like "AppCrash_app.exe_hash_..." or "Kernel_141_...".
+        /// </summary>
+        private static Task<List<CrashEntry>> ScanWerReportsAsync()
         {
-            return await Task.Run(() =>
+            return Task.Run(() =>
             {
                 var reports = new List<CrashEntry>();
-                var systemRoot = Environment.GetEnvironmentVariable("WINDIR") ?? @"C:\Windows";
-                var werPath = Path.Combine(systemRoot, "System32", "LogFiles", "WER");
-
-                try
+                var programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+                var roots = new[]
                 {
-                    if (Directory.Exists(werPath))
+                    Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportArchive"),
+                    Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportQueue")
+                };
+
+                var folders = new List<DirectoryInfo>();
+                foreach (var root in roots)
+                {
+                    try
                     {
-                        foreach (var folder in Directory.GetDirectories(werPath)
-                            .OrderByDescending(s => s)
-                            .Take(20))
-                        {
-                            var fileName = Path.GetFileName(folder);
-                            if (folder.Contains("report", StringComparison.OrdinalIgnoreCase) &&
-                                !fileName.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
-                            {
-                                var ts = Directory.GetLastWriteTimeUtc(folder).ToString("o");
-                                reports.Add(new CrashEntry(
-                                    FileName: fileName,
-                                    FilePath: folder,
-                                    Title: $"WER Fault Report: {fileName}",
-                                    Description: "Windows Error Reporting fault report",
-                                    Severity: "Medium",
-                                    Timestamp: ts,
-                                    BugCheckCode: null));
-                            }
-                        }
+                        if (Directory.Exists(root))
+                            folders.AddRange(new DirectoryInfo(root).EnumerateDirectories());
+                    }
+                    catch
+                    {
+                    }
+                }
+
+                foreach (var folder in folders
+                    .Where(f => IsCrashReportFolder(f.Name))
+                    .OrderByDescending(f => SafeLastWrite(f))
+                    .Take(MaxWerReports))
+                {
+                    var parts = folder.Name.Split('_');
+                    var prefix = parts[0];
+                    bool isKernel = prefix.Equals("Kernel", StringComparison.OrdinalIgnoreCase) ||
+                                    prefix.StartsWith("LiveKernelEvent", StringComparison.OrdinalIgnoreCase) ||
+                                    prefix.StartsWith("BlueScreen", StringComparison.OrdinalIgnoreCase);
+
+                    string label;
+                    string? code = null;
+                    if (isKernel)
+                    {
+                        // "Kernel_141_..." — the second segment is the live-dump / bugcheck code in hex.
+                        code = parts.Length > 1 && IsHex(parts[1]) ? parts[1] : null;
+                        label = DescribeKernelEvent(code);
+                    }
+                    else
+                    {
+                        var app = parts.Length > 1 ? parts[1] : prefix;
+                        label = app;
                     }
 
-                    return reports;
+                    reports.Add(new CrashEntry(
+                        FileName: folder.Name,
+                        FilePath: folder.FullName,
+                        Title: isKernel ? label : $"{(prefix.Equals("AppHang", StringComparison.OrdinalIgnoreCase) ? "App hang" : "App crash")}: {label}",
+                        Description: "Windows Error Reporting fault report",
+                        Severity: isKernel ? "High" : "Medium",
+                        Timestamp: SafeLastWrite(folder).ToString("o"),
+                        BugCheckCode: code == null ? null : $"0x{code}",
+                        Kind: isKernel ? KindKernelEvent : KindAppCrash,
+                        AppName: label));
                 }
-                catch
-                {
-                    return reports;
-                }
+
+                return reports;
             });
         }
 
-        private static async Task<List<CrashEntry>> ScanReliabilityDataAsync()
+        private static bool IsHex(string s) =>
+            s.Length is > 0 and <= 8 && s.All(Uri.IsHexDigit);
+
+        /// <summary>Friendly names for common live kernel event codes written by WER.</summary>
+        private static string DescribeKernelEvent(string? hexCode)
         {
-            return await Task.Run(() =>
+            if (!BugCheckNames.TryParse(hexCode, out var code) || code == 0)
+                return "Live kernel event (unspecified)";
+
+            var friendly = code switch
             {
-                var items = new List<CrashEntry>();
-                var systemRoot = Environment.GetEnvironmentVariable("WINDIR") ?? @"C:\Windows";
-                var relMonPath = Path.Combine(systemRoot, "System32", "wpa", "BStore", "RelMon.html");
+                0x117 => "GPU driver timeout and recovery (TDR)",
+                0x141 => "GPU engine timeout",
+                0x193 => "Graphics kernel live dump",
+                0x1B0 => "Graphics miniport failure",
+                0x144 => "USB 3 controller error",
+                0x15F => "Connected-standby watchdog timeout",
+                0x1A1 => "Win32k callout watchdog timeout",
+                _ => null
+            };
 
-                try
-                {
-                    if (File.Exists(relMonPath))
-                    {
-                        items.Add(new CrashEntry(
-                            FileName: "RelMon.html",
-                            FilePath: relMonPath,
-                            Title: "Windows Reliability Monitor Data Available",
-                            Description: "Reliability monitor crash history is available for review.",
-                            Severity: "Informational",
-                            Timestamp: File.GetLastWriteTimeUtc(relMonPath).ToString("o"),
-                            BugCheckCode: null));
-                    }
-
-                    return items;
-                }
-                catch
-                {
-                    return items;
-                }
-            });
+            if (friendly != null) return $"{friendly} (0x{code:X})";
+            return BugCheckNames.TryGetName(code, out var name)
+                ? $"{name} (0x{code:X})"
+                : $"Live kernel event 0x{code:X}";
         }
+
+        private static bool IsCrashReportFolder(string name) =>
+            name.StartsWith("AppCrash_", StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("AppHang_", StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("Kernel_", StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("BlueScreen", StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("LiveKernelEvent", StringComparison.OrdinalIgnoreCase);
+
+        private static DateTime SafeLastWrite(DirectoryInfo dir)
+        {
+            try { return dir.LastWriteTimeUtc; }
+            catch { return DateTime.MinValue; }
+        }
+
+        private static string FormatSize(long bytes) =>
+            bytes >= 1024L * 1024L ? $"{bytes / (1024.0 * 1024.0):F1} MB" : $"{Math.Max(1, bytes / 1024)} KB";
 
         public sealed record CrashEntry(
             string FileName,
@@ -176,7 +233,9 @@ namespace WindowsDiagnosticsApp.Services
             string Description,
             string Severity,
             string? Timestamp = null,
-            string? BugCheckCode = null);
+            string? BugCheckCode = null,
+            string Kind = KindSystemDump,
+            string? AppName = null);
 
         public sealed record CrashReport(List<CrashEntry> Crashes, string? Error = null)
         {

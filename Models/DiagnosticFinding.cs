@@ -39,17 +39,28 @@ namespace WindowsDiagnosticsApp.Models
 
         public string Timestamp => _timestampValue.ToString("O");
 
-        public string SeverityBadge => Severity.ToString().ToUpperInvariant();
+        public string SeverityBadge => Severity == SeverityLevel.Informational ? "Info" : Severity.ToString();
 
-        public string ConfidenceBadge => $"{(ConfidenceLevel ?? "medium").ToUpperInvariant()} CONFIDENCE";
+        public string ConfidenceBadge
+        {
+            get
+            {
+                var level = string.IsNullOrWhiteSpace(ConfidenceLevel) ? "medium" : ConfidenceLevel;
+                return $"{char.ToUpperInvariant(level[0])}{level[1..].ToLowerInvariant()} confidence";
+            }
+        }
+
+        public string CategoryLabel => string.IsNullOrWhiteSpace(Category)
+            ? "General"
+            : char.ToUpperInvariant(Category[0]) + Category[1..];
 
         public bool HasRemediation => Remediation != null && Remediation.Count > 0;
 
         public bool HasEvidence => Evidence != null && Evidence.Count > 0;
 
         public string EvidenceHeader => Evidence.Count == 1
-            ? "1 evidence line"
-            : $"{Evidence.Count} evidence lines";
+            ? "Show 1 evidence line"
+            : $"Show {Evidence.Count} evidence lines";
 
         public List<RemediationSuggestion> OrderedRemediation =>
             Remediation?.OrderBy(r => r.Priority).ToList() ?? new List<RemediationSuggestion>();

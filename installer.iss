@@ -1,5 +1,5 @@
 ﻿#define MyAppName "WinDiag"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "bry679"
 #define MyAppExeName "WindowsDiagnosticsApp.exe"
 

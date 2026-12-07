@@ -11,6 +11,8 @@ namespace WindowsDiagnosticsApp.Services
     {
         private const int MaxRecordsPerQuery = 35;
 
+        public const string CollectorNoticeCategory = "event_viewer";
+
         public static Task<List<EventLogEntry>> CollectAsync()
         {
             return Task.Run(() =>
@@ -55,25 +57,25 @@ namespace WindowsDiagnosticsApp.Services
                         entries.Add(new EventLogEntry(
                             Source: logName,
                             EventId: 0,
-                            Level: "Error",
+                            Level: "Warning",
                             Timestamp: DateTime.UtcNow.ToString("o"),
                             Message: $"Access denied reading {logName} event log. Run as Administrator for full access.",
-                            Category: "event_viewer"));
+                            Category: CollectorNoticeCategory));
                     }
                     catch (Exception ex)
                     {
                         entries.Add(new EventLogEntry(
                             Source: logName,
                             EventId: 0,
-                            Level: "Error",
+                            Level: "Warning",
                             Timestamp: DateTime.UtcNow.ToString("o"),
                             Message: $"Failed reading {logName} log: {ex.Message}",
-                            Category: "event_viewer"));
+                            Category: CollectorNoticeCategory));
                     }
                 }
 
                 return entries
-                    .OrderByDescending(e => e.Timestamp)
+                    .OrderByDescending(e => e.Timestamp, StringComparer.Ordinal)
                     .Take(50)
                     .ToList();
             });

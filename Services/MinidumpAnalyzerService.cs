@@ -10,6 +10,8 @@ namespace WindowsDiagnosticsApp.Services
     public class MinidumpAnalyzerService
     {
         private const string MdmpSignature = "MDMP";
+        private const string KernelDump64Signature = "PAGEDU64";
+        private const string KernelDump32Signature = "PAGEDUMP";
 
         public string? TryReadStopCode(string filePath)
         {
@@ -104,7 +106,9 @@ namespace WindowsDiagnosticsApp.Services
                 byte[] header = new byte[8];
                 int bytesRead = stream.Read(header, 0, header.Length);
 
-                if (bytesRead >= 4 && Encoding.ASCII.GetString(header, 0, 4) == MdmpSignature)
+                var sig = bytesRead >= 8 ? Encoding.ASCII.GetString(header, 0, 8) : string.Empty;
+                if (sig.StartsWith(MdmpSignature, StringComparison.Ordinal) ||
+                    sig == KernelDump64Signature || sig == KernelDump32Signature)
                 {
                     return new MinidumpFileInfo
                     {
@@ -136,21 +140,34 @@ namespace WindowsDiagnosticsApp.Services
             try
             {
                 using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                byte[] header = new byte[8];
-                int bytesRead = stream.Read(header, 0, header.Length);
+                byte[] data = new byte[32 * 1024];
+                int bytesRead = ReadFully(stream, data);
 
-                if (bytesRead < 4)
+                if (bytesRead < 8)
                     throw new EndOfStreamException("Minidump file too small");
 
-                string signature = Encoding.ASCII.GetString(header, 0, 4);
-                if (signature != MdmpSignature)
-                    throw new FormatException($"Invalid minidump signature: {signature}");
+                string signature = Encoding.ASCII.GetString(data, 0, 8);
+                string? stopCode;
 
-                stream.Seek(0, SeekOrigin.Begin);
-                byte[] bugCheckData = new byte[32 * 1024];
-                _ = stream.Read(bugCheckData, 0, bugCheckData.Length);
-
-                string? stopCode = ExtractStopCodeFromExceptionStream(bugCheckData);
+                if (signature == KernelDump64Signature)
+                {
+                    // Kernel crash dump (C:\Windows\Minidump, MEMORY.DMP) — DUMP_HEADER64.BugCheckCode @ 0x38
+                    stopCode = ReadKernelBugCheck(data, bytesRead, 0x38);
+                }
+                else if (signature == KernelDump32Signature)
+                {
+                    // 32-bit kernel crash dump — DUMP_HEADER32.BugCheckCode @ 0x20
+                    stopCode = ReadKernelBugCheck(data, bytesRead, 0x20);
+                }
+                else if (signature.StartsWith(MdmpSignature, StringComparison.Ordinal))
+                {
+                    // User-mode minidump — exception code from the exception stream
+                    stopCode = ExtractStopCodeFromExceptionStream(data, bytesRead);
+                }
+                else
+                {
+                    throw new FormatException($"Unrecognized dump signature: {signature}");
+                }
 
                 return new MinidumpParseResult
                 {
@@ -170,15 +187,34 @@ namespace WindowsDiagnosticsApp.Services
             }
         }
 
-        private static string? ExtractStopCodeFromExceptionStream(byte[] data)
+        private static int ReadFully(Stream stream, byte[] buffer)
+        {
+            int total = 0;
+            while (total < buffer.Length)
+            {
+                int read = stream.Read(buffer, total, buffer.Length - total);
+                if (read <= 0) break;
+                total += read;
+            }
+            return total;
+        }
+
+        private static string? ReadKernelBugCheck(byte[] data, int length, int offset)
+        {
+            if (length < offset + 4) return null;
+            uint code = BitConverter.ToUInt32(data, offset);
+            return code == 0 ? null : $"0x{code:X8}";
+        }
+
+        private static string? ExtractStopCodeFromExceptionStream(byte[] data, int length)
         {
             try
             {
-                if (data.Length < 32) return null;
+                if (length < 32) return null;
                 uint streamCount = BitConverter.ToUInt32(data, 8);
                 uint streamDirRva = BitConverter.ToUInt32(data, 12);
 
-                if (streamCount > 64 || streamDirRva + (streamCount * 12) > data.Length)
+                if (streamCount > 64 || (long)streamDirRva + (streamCount * 12L) > length)
                     return null;
 
                 for (uint i = 0; i < streamCount; i++)
@@ -188,10 +224,11 @@ namespace WindowsDiagnosticsApp.Services
                     uint dataSize = BitConverter.ToUInt32(data, entryOffset + 4);
                     uint rva = BitConverter.ToUInt32(data, entryOffset + 8);
 
-                    // ExceptionStream = 6; ExceptionRecord.ExceptionCode is at offset +16 inside MINIDUMP_EXCEPTION_STREAM
-                    if (streamType == 6 && dataSize >= 20 && rva + 20 <= data.Length)
+                    // ExceptionStream = 6. MINIDUMP_EXCEPTION_STREAM = { ULONG32 ThreadId; ULONG32 __alignment;
+                    // MINIDUMP_EXCEPTION ExceptionRecord { ULONG32 ExceptionCode; ... } }, so the code sits at +8.
+                    if (streamType == 6 && dataSize >= 12 && (long)rva + 12 <= length)
                     {
-                        uint code = BitConverter.ToUInt32(data, (int)rva + 16);
+                        uint code = BitConverter.ToUInt32(data, (int)rva + 8);
                         if (code != 0)
                         {
                             return $"0x{code:X8}";

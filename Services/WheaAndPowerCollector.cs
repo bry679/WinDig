@@ -11,6 +11,7 @@ namespace WindowsDiagnosticsApp.Services
     public sealed class WheaAndPowerCollector
     {
         private const string SystemLogName = "System";
+        public const int MaxEventsPerQuery = 20;
 
         public static async Task<HardwareErrorReport> CollectAsync()
         {
@@ -74,7 +75,7 @@ namespace WindowsDiagnosticsApp.Services
 
                 using var reader = new EventLogReader(logQuery);
                 int count = 0;
-                while (count < 20)
+                while (count < MaxEventsPerQuery)
                 {
                     using var record = reader.ReadEvent();
                     if (record == null) break;
@@ -123,7 +124,7 @@ namespace WindowsDiagnosticsApp.Services
 
                 using var reader = new EventLogReader(logQuery);
                 int count = 0;
-                while (count < 20)
+                while (count < MaxEventsPerQuery)
                 {
                     using var record = reader.ReadEvent();
                     if (record == null) break;
@@ -132,13 +133,37 @@ namespace WindowsDiagnosticsApp.Services
                     try { desc = record.FormatDescription() ?? "Kernel-Power transition/error"; }
                     catch { desc = "Kernel-Power transition/error"; }
 
+                    // Kernel-Power 41 event data: [0] BugcheckCode, [1..4] BugcheckParameter1..4
+                    string? bugCheck = null;
+                    if (record.Id == 41)
+                    {
+                        try
+                        {
+                            var raw = record.Properties.Count > 0 ? record.Properties[0].Value : null;
+                            ulong code = raw == null ? 0 : Convert.ToUInt64(raw, System.Globalization.CultureInfo.InvariantCulture);
+                            bugCheck = $"0x{code:X8}";
+                        }
+                        catch
+                        {
+                        }
+                    }
+
+                    string title = record.Id switch
+                    {
+                        41 => "Unexpected shutdown (ID 41)",
+                        109 => "Kernel shutdown transition (ID 109)",
+                        137 => "Firmware power management change (ID 137)",
+                        _ => $"Kernel-Power event {record.Id}"
+                    };
+
                     events.Add(new HardwareEventEntry(
                         Source: record.ProviderName ?? "Kernel-Power",
                         EventId: record.Id,
-                        Title: record.Id == 41 ? "Unexpected Shutdown / Power Loss (ID 41)" : $"Kernel-Power Event {record.Id}",
+                        Title: title,
                         Description: desc.Replace("\r\n", " ").Replace("\n", " ").Trim(),
                         Timestamp: (record.TimeCreated ?? DateTime.UtcNow).ToUniversalTime().ToString("o"),
-                        Severity: record.Id == 41 ? SeverityLevel.High : SeverityLevel.Medium));
+                        Severity: record.Id == 41 ? SeverityLevel.High : SeverityLevel.Low,
+                        BugCheckCode: bugCheck));
 
                     count++;
                 }
@@ -170,5 +195,6 @@ namespace WindowsDiagnosticsApp.Services
         string Title,
         string Description,
         string Timestamp,
-        SeverityLevel? Severity);
+        SeverityLevel? Severity,
+        string? BugCheckCode = null);
 }
