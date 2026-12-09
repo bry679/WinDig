@@ -4,6 +4,7 @@
 #define MyAppExeName "WindowsDiagnosticsApp.exe"
 
 [Setup]
+SetupIconFile=.\Assets\FragDrive.ico
 AppId={{8F6E3C2A-4D1B-4E9A-9C7F-1A2B3C4D5E6F}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}

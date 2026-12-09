@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -32,6 +33,8 @@ namespace WindowsDiagnosticsApp
         private bool _disposed;
 
         private enum ToastKind { Success, Info, Warning, Error }
+
+
 
         #region Native
 
@@ -57,6 +60,7 @@ namespace WindowsDiagnosticsApp
         public MainWindow()
         {
             InitializeComponent();
+            TryApplyFragDriveIcon();
             DataContext = _viewModel;
             FitToWorkArea();
 
@@ -92,7 +96,7 @@ namespace WindowsDiagnosticsApp
             _memoryTimer.Start();
 
             _viewModel.StatusState = "busy";
-            _viewModel.StatusText = "Loading system telemetry…";
+            _viewModel.StatusText = "Loading system telemetryâ€¦";
             await RefreshTelemetryAndLogsAsync();
             _viewModel.StatusState = "idle";
             _viewModel.StatusText = "Ready. Press F5 or click Run full scan to start a diagnosis.";
@@ -108,6 +112,8 @@ namespace WindowsDiagnosticsApp
             GC.SuppressFinalize(this);
         }
 
+
+
         #region Window chrome
 
         private void OnSourceInitialized(object? sender, EventArgs e)
@@ -118,7 +124,7 @@ namespace WindowsDiagnosticsApp
                 int dark = 1;
                 DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
 
-                // Windows 11 only — ignored on older builds.
+                // Windows 11 only â€” ignored on older builds.
                 int round = DWMWCP_ROUND;
                 DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
 
@@ -127,7 +133,7 @@ namespace WindowsDiagnosticsApp
             }
             catch
             {
-                // dwmapi unavailable — purely cosmetic.
+                // dwmapi unavailable â€” purely cosmetic.
             }
         }
 
@@ -209,6 +215,8 @@ namespace WindowsDiagnosticsApp
 
         #endregion
 
+
+
         #region Animation
 
         private void PlayWindowEntrance()
@@ -250,8 +258,39 @@ namespace WindowsDiagnosticsApp
             }
         }
 
+        private void TryApplyFragDriveIcon()
+        {
+            try
+            {
+                var uri = new Uri("pack://application:,,,/Assets/FragDrive.ico", UriKind.Absolute);
+                var info = Application.GetResourceStream(uri);
+                if (info?.Stream != null)
+                {
+                    using var stream = info.Stream;
+                    Icon = BitmapFrame.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                    return;
+                }
+
+                var diskPath = Path.Combine(AppContext.BaseDirectory, "Assets", "FragDrive.ico");
+                if (File.Exists(diskPath))
+                {
+                    Icon = new BitmapImage(new Uri(diskPath, UriKind.Absolute));
+                }
+            }
+            catch
+            {
+                // Ignore icon load failure so startup is never blocked
+            }
+        }
+
+
         private void ShowToast(string title, string message, ToastKind kind)
         {
+            if (Toast == null || ToastTitle == null || ToastMessage == null || ToastIconTile == null || ToastIcon == null)
+            {
+                return;
+            }
+
             var (accent, soft, icon) = kind switch
             {
                 ToastKind.Success => ("SuccessBrush", "SuccessSoftBrush", "IconCheck"),
@@ -263,9 +302,9 @@ namespace WindowsDiagnosticsApp
             ToastTitle.Text = title;
             ToastMessage.Text = message;
             ToastMessage.Visibility = string.IsNullOrWhiteSpace(message) ? Visibility.Collapsed : Visibility.Visible;
-            ToastIconTile.Background = (Brush)FindResource(soft);
-            ToastIcon.Data = (Geometry)FindResource(icon);
-            ToastIcon.Stroke = (Brush)FindResource(accent);
+            ToastIconTile.Background = (Brush)TryFindResource(soft) ?? ToastIconTile.Background;
+            ToastIcon.Data = (Geometry)TryFindResource(icon) ?? ToastIcon.Data;
+            ToastIcon.Stroke = (Brush)TryFindResource(accent) ?? ToastIcon.Stroke;
 
             Toast.Visibility = Visibility.Visible;
             var ease = new QuinticEase { EasingMode = EasingMode.EaseOut };
@@ -275,9 +314,12 @@ namespace WindowsDiagnosticsApp
                 t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(420)) { EasingFunction = ease });
             }
 
-            _toastTimer.Stop();
-            _toastTimer.Interval = TimeSpan.FromSeconds(kind == ToastKind.Error ? 6 : 3.6);
-            _toastTimer.Start();
+            if (_toastTimer != null)
+            {
+                _toastTimer.Stop();
+                _toastTimer.Interval = TimeSpan.FromSeconds(kind == ToastKind.Error ? 6 : 3.6);
+                _toastTimer.Start();
+            }
         }
 
         private void HideToast()
@@ -296,6 +338,7 @@ namespace WindowsDiagnosticsApp
         }
 
         #endregion
+
 
         #region Data refresh
 
@@ -343,7 +386,7 @@ namespace WindowsDiagnosticsApp
             {
                 _viewModel.IsScanning = true;
                 _viewModel.StatusState = "busy";
-                _viewModel.StatusText = "Scanning system…";
+                _viewModel.StatusText = "Scanning systemâ€¦";
                 _viewModel.ScanningStatus = "Collecting crash dumps, WHEA, Kernel-Power, event logs and hardware state";
 
                 var scanResult = await _engine.RunAsync();
@@ -371,7 +414,7 @@ namespace WindowsDiagnosticsApp
                 int serious = _viewModel.CriticalCount + _viewModel.HighCount;
                 _viewModel.LastScanText = DateTime.Now.ToString("MMM d, HH:mm", CultureInfo.CurrentCulture);
                 _viewModel.StatusState = serious > 0 ? "warning" : "success";
-                _viewModel.StatusText = $"Scan complete — {count} finding(s) in {scanResult.ScanDurationMs / 1000.0:F1} s";
+                _viewModel.StatusText = $"Scan complete â€” {count} finding(s) in {scanResult.ScanDurationMs / 1000.0:F1} s";
 
                 ShowToast(
                     "Scan complete",
@@ -430,6 +473,7 @@ namespace WindowsDiagnosticsApp
 
         #endregion
 
+
         #region Actions
 
         private async void OnReleaseRamClick(object sender, RoutedEventArgs e)
@@ -440,7 +484,7 @@ namespace WindowsDiagnosticsApp
             {
                 _viewModel.IsBusy = true;
                 _viewModel.StatusState = "busy";
-                _viewModel.RamTrimStatus = "Trimming eligible background working sets…";
+                _viewModel.RamTrimStatus = "Trimming eligible background working setsâ€¦";
 
                 long beforeFreeMb = SystemMemoryHelper.GetMemoryBytes().Available / BytesPerMb;
                 int currentPid = Environment.ProcessId;
@@ -463,7 +507,7 @@ namespace WindowsDiagnosticsApp
                         }
                         catch
                         {
-                            // Access denied for elevated / protected processes — skip.
+                            // Access denied for elevated / protected processes â€” skip.
                         }
                         finally
                         {
@@ -483,7 +527,7 @@ namespace WindowsDiagnosticsApp
 
                 _viewModel.RamTrimStatus = string.Format(
                     CultureInfo.InvariantCulture,
-                    "Freed {0:N0} MB · {1:N0} → {2:N0} MB available · {3} process(es) trimmed",
+                    "Freed {0:N0} MB Â· {1:N0} â†’ {2:N0} MB available Â· {3} process(es) trimmed",
                     reclaimedMb, beforeFreeMb, afterFreeMb, trimmedCount);
                 _viewModel.StatusState = "success";
                 _viewModel.StatusText = $"RAM released: {reclaimedMb:N0} MB reclaimed";
@@ -520,7 +564,7 @@ namespace WindowsDiagnosticsApp
             {
                 _viewModel.IsBusy = true;
                 _viewModel.StatusState = "busy";
-                _viewModel.StatusText = $"Applying {friendlyName} power plan…";
+                _viewModel.StatusText = $"Applying {friendlyName} power planâ€¦";
 
                 string error = string.Empty;
                 bool ok = await Task.Run(() => FpsVitalsCollectorService.SetPowerPlan(guid, out error));
@@ -560,7 +604,7 @@ namespace WindowsDiagnosticsApp
             {
                 _viewModel.IsBusy = true;
                 _viewModel.StatusState = "busy";
-                _viewModel.StatusText = "Refreshing live vitals…";
+                _viewModel.StatusText = "Refreshing live vitalsâ€¦";
                 UpdateSystemInformation();
                 _viewModel.FpsVitalsData = await Task.Run(FpsVitalsCollectorService.Collect);
                 _viewModel.StatusState = "idle";
@@ -604,9 +648,19 @@ namespace WindowsDiagnosticsApp
         /// <summary>Called by the application-level exception handler.</summary>
         public void ReportUnexpectedError(Exception ex)
         {
-            _viewModel.IsBusy = false;
-            _viewModel.StatusState = "error-state";
-            _viewModel.StatusText = $"Unexpected error: {ex.Message}";
+            if (_viewModel != null)
+            {
+                _viewModel.IsBusy = false;
+                _viewModel.StatusState = "error-state";
+                _viewModel.StatusText = $"Unexpected error: {ex.Message}";
+            }
+
+            if (!IsLoaded || Toast == null || _toastTimer == null)
+            {
+                MessageBox.Show(ex.ToString(), "FragDrive - Unexpected Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
             ShowToast("Something went wrong", ex.Message, ToastKind.Error);
         }
 
@@ -646,5 +700,5 @@ namespace WindowsDiagnosticsApp
 
             return Environment.OSVersion.VersionString;
         }
-    }
+}
 }

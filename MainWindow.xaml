@@ -132,9 +132,34 @@
             <Border Grid.Row="0" Grid.ColumnSpan="2" Background="{StaticResource Bg1Brush}">
                 <Grid>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                        <Border Width="22" Height="22" CornerRadius="6" Background="{StaticResource AccentGradientBrush}">
-                            <Path Style="{StaticResource Icon}" Data="{StaticResource IconLogo}" Stroke="White" StrokeThickness="1.75"
-                                  HorizontalAlignment="Center"/>
+                        <Border Width="24" Height="24" CornerRadius="6" Background="#0F131A"
+                                BorderThickness="1.5" SnapsToDevicePixels="True" UseLayoutRounding="True">
+                            <Border.BorderBrush>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#00E5FF" Offset="0.0"/>
+                                    <GradientStop Color="#8B5CF6" Offset="0.55"/>
+                                    <GradientStop Color="#FF2A85" Offset="1.0"/>
+                                </LinearGradientBrush>
+                            </Border.BorderBrush>
+                            <Viewbox Width="16" Height="16" Stretch="Uniform">
+                                <Grid Width="24" Height="24">
+                                    <Path Stroke="#00E5FF" StrokeThickness="1.5" StrokeStartLineCap="Square" StrokeEndLineCap="Square"
+                                          Data="M 3,7 V 3 H 7"/>
+                                    <Path Stroke="#FF2A85" StrokeThickness="1.5" StrokeStartLineCap="Square" StrokeEndLineCap="Square"
+                                          Data="M 21,17 V 21 H 17"/>
+                                    <Path Data="M 6.5,5 H 18.5 L 17.2,8.4 H 10.2 V 10.7 H 15.6 L 14.4,13.8 H 9.6 L 8.2,19 H 4.8 Z">
+                                        <Path.Fill>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#FFFFFF" Offset="0.0"/>
+                                                <GradientStop Color="#E2E8F0" Offset="0.65"/>
+                                                <GradientStop Color="#A855F7" Offset="1.0"/>
+                                            </LinearGradientBrush>
+                                        </Path.Fill>
+                                    </Path>
+                                    <Path Stroke="#00E5FF" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Data="M 13.5,15.5 L 18.5,10.5"/>
+                                </Grid>
+                            </Viewbox>
                         </Border>
                         <TextBlock Text="FragDrive" FontWeight="SemiBold" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center"/>
                         <TextBlock Text="System diagnostics &amp; tuning" Foreground="{StaticResource TextTertiaryBrush}" FontSize="12"

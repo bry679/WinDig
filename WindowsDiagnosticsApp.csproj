@@ -8,10 +8,17 @@
     <ImplicitUsings>false</ImplicitUsings>
     <RootNamespace>WindowsDiagnosticsApp</RootNamespace>
     <AssemblyName>WindowsDiagnosticsApp</AssemblyName>
+      <ApplicationIcon>Assets\FragDrive.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="System.Management" Version="8.0.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Resource Remove="Assets\FragDrive.ico" />
+    <None Remove="Assets\FragDrive.ico" />
+    <Content Remove="Assets\FragDrive.ico" />
+    <Resource Include="Assets\FragDrive.ico" />
+  </ItemGroup>
 </Project>
