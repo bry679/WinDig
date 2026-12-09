@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:conv="clr-namespace:WindowsDiagnosticsApp.Converters"
         xmlns:ctl="clr-namespace:WindowsDiagnosticsApp.Controls"
-        Title="WinDiag — System Diagnostics"
+        Title="FragDrive — System Diagnostics"
         Height="860" Width="1320"
         MinHeight="680" MinWidth="1040"
         WindowStartupLocation="CenterScreen"
@@ -136,7 +136,7 @@
                             <Path Style="{StaticResource Icon}" Data="{StaticResource IconLogo}" Stroke="White" StrokeThickness="1.75"
                                   HorizontalAlignment="Center"/>
                         </Border>
-                        <TextBlock Text="WinDiag" FontWeight="SemiBold" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="FragDrive" FontWeight="SemiBold" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center"/>
                         <TextBlock Text="System diagnostics &amp; tuning" Foreground="{StaticResource TextTertiaryBrush}" FontSize="12"
                                    Margin="10,1,0,0" VerticalAlignment="Center"/>
                     </StackPanel>

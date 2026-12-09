@@ -1,4 +1,4 @@
-﻿#define MyAppName "WinDiag"
+#define MyAppName "FragDrive"
 #define MyAppVersion "1.0.1"
 #define MyAppPublisher "bry679"
 #define MyAppExeName "WindowsDiagnosticsApp.exe"
@@ -12,7 +12,7 @@ DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir=.\installer
-OutputBaseFilename=WinDiagSetup
+OutputBaseFilename=FragDriveSetup
 Compression=lzma2
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible

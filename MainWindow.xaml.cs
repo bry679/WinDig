@@ -584,7 +584,7 @@ namespace WindowsDiagnosticsApp
             {
                 Title = "Export diagnostic report",
                 Filter = "JSON report (*.json)|*.json",
-                FileName = $"WinDiag-report-{DateTime.Now:yyyyMMdd-HHmm}.json",
+                FileName = $"FragDrive-report-{DateTime.Now:yyyyMMdd-HHmm}.json",
                 AddExtension = true
             };
 

@@ -30,7 +30,7 @@ namespace WindowsDiagnosticsApp
             }
             else
             {
-                MessageBox.Show(e.Exception.Message, "WinDiag", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(e.Exception.Message, "FragDrive", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
