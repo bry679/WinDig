@@ -96,7 +96,7 @@ namespace WindowsDiagnosticsApp
             _memoryTimer.Start();
 
             _viewModel.StatusState = "busy";
-            _viewModel.StatusText = "Loading system telemetryâ€¦";
+            _viewModel.StatusText = "Loading system telemetry\u2026";
             await RefreshTelemetryAndLogsAsync();
             _viewModel.StatusState = "idle";
             _viewModel.StatusText = "Ready. Press F5 or click Run full scan to start a diagnosis.";
@@ -124,7 +124,7 @@ namespace WindowsDiagnosticsApp
                 int dark = 1;
                 DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
 
-                // Windows 11 only â€” ignored on older builds.
+                // Windows 11 only - ignored on older builds.
                 int round = DWMWCP_ROUND;
                 DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
 
@@ -133,7 +133,7 @@ namespace WindowsDiagnosticsApp
             }
             catch
             {
-                // dwmapi unavailable â€” purely cosmetic.
+                // dwmapi unavailable - purely cosmetic.
             }
         }
 
@@ -386,7 +386,7 @@ namespace WindowsDiagnosticsApp
             {
                 _viewModel.IsScanning = true;
                 _viewModel.StatusState = "busy";
-                _viewModel.StatusText = "Scanning systemâ€¦";
+                _viewModel.StatusText = "Scanning system\u2026";
                 _viewModel.ScanningStatus = "Collecting crash dumps, WHEA, Kernel-Power, event logs and hardware state";
 
                 var scanResult = await _engine.RunAsync();
@@ -414,7 +414,7 @@ namespace WindowsDiagnosticsApp
                 int serious = _viewModel.CriticalCount + _viewModel.HighCount;
                 _viewModel.LastScanText = DateTime.Now.ToString("MMM d, HH:mm", CultureInfo.CurrentCulture);
                 _viewModel.StatusState = serious > 0 ? "warning" : "success";
-                _viewModel.StatusText = $"Scan complete â€” {count} finding(s) in {scanResult.ScanDurationMs / 1000.0:F1} s";
+                _viewModel.StatusText = $"Scan complete \u2014 {count} finding(s) in {scanResult.ScanDurationMs / 1000.0:F1} s";
 
                 ShowToast(
                     "Scan complete",
@@ -484,7 +484,7 @@ namespace WindowsDiagnosticsApp
             {
                 _viewModel.IsBusy = true;
                 _viewModel.StatusState = "busy";
-                _viewModel.RamTrimStatus = "Trimming eligible background working setsâ€¦";
+                _viewModel.RamTrimStatus = "Trimming eligible background working sets\u2026";
 
                 long beforeFreeMb = SystemMemoryHelper.GetMemoryBytes().Available / BytesPerMb;
                 int currentPid = Environment.ProcessId;
@@ -507,7 +507,7 @@ namespace WindowsDiagnosticsApp
                         }
                         catch
                         {
-                            // Access denied for elevated / protected processes â€” skip.
+                            // Access denied for elevated / protected processes - skip.
                         }
                         finally
                         {
@@ -527,7 +527,7 @@ namespace WindowsDiagnosticsApp
 
                 _viewModel.RamTrimStatus = string.Format(
                     CultureInfo.InvariantCulture,
-                    "Freed {0:N0} MB Â· {1:N0} â†’ {2:N0} MB available Â· {3} process(es) trimmed",
+                    "Freed {0:N0} MB \u00B7 {1:N0} \u2192 {2:N0} MB available \u00B7 {3} process(es) trimmed",
                     reclaimedMb, beforeFreeMb, afterFreeMb, trimmedCount);
                 _viewModel.StatusState = "success";
                 _viewModel.StatusText = $"RAM released: {reclaimedMb:N0} MB reclaimed";
@@ -564,7 +564,7 @@ namespace WindowsDiagnosticsApp
             {
                 _viewModel.IsBusy = true;
                 _viewModel.StatusState = "busy";
-                _viewModel.StatusText = $"Applying {friendlyName} power planâ€¦";
+                _viewModel.StatusText = $"Applying {friendlyName} power plan\u2026";
 
                 string error = string.Empty;
                 bool ok = await Task.Run(() => FpsVitalsCollectorService.SetPowerPlan(guid, out error));
@@ -604,7 +604,7 @@ namespace WindowsDiagnosticsApp
             {
                 _viewModel.IsBusy = true;
                 _viewModel.StatusState = "busy";
-                _viewModel.StatusText = "Refreshing live vitalsâ€¦";
+                _viewModel.StatusText = "Refreshing live vitals\u2026";
                 UpdateSystemInformation();
                 _viewModel.FpsVitalsData = await Task.Run(FpsVitalsCollectorService.Collect);
                 _viewModel.StatusState = "idle";
@@ -700,5 +700,5 @@ namespace WindowsDiagnosticsApp
 
             return Environment.OSVersion.VersionString;
         }
-}
+    }
 }
